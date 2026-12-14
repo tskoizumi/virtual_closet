@@ -5,6 +5,7 @@ import { api, getPasscode, setPasscode } from '../lib/api.js';
 import { resize, blobToDataURL, dataURLToBlob } from '../lib/image.js';
 import { PERSONAS } from '../lib/personas.js';
 import SyncPanel from './SyncPanel.jsx';
+import { exportClosetZip } from '../lib/exportZip.js';
 import { BlobImg, ErrorBox, FilePick, Spinner } from './ui.jsx';
 
 // バックアップ用: 入れ子のどこにあるBlobも data URL に（読み込み時は逆に）変換する
@@ -201,6 +202,15 @@ export default function Settings() {
         {busy ? <Spinner label={busy} /> : (
           <div className="row wrap">
             <button className="btn" onClick={exportData}>バックアップを書き出す</button>
+            <button
+              className="btn"
+              onClick={async () => {
+                setBusy('ZIPを作成中…');
+                try { await exportClosetZip(); } catch (e) { alert('書き出しに失敗しました: ' + e.message); } finally { setBusy(''); }
+              }}
+            >
+              写真つきZIPで書き出す
+            </button>
             <label className="btn">
               バックアップを読み込む
               <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importData(f); }} />
