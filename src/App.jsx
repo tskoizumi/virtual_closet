@@ -45,13 +45,20 @@ export default function App() {
     startSync();
   }, []);
 
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const h = () => setScrolled(window.scrollY > 8);
+    window.addEventListener('scroll', h, { passive: true });
+    return () => window.removeEventListener('scroll', h);
+  }, []);
+
   return (
-    <div className="app">
+    <div className={`app tab-${tab}${scrolled ? ' is-scrolled' : ''}`}>
       <header className="top">
-        <span className="brand">CLOSET</span>
+        <span className="brand" onClick={() => setTab('today')}>{'NANIKIRU'.split('').map((c, i) => <span key={i} style={{ '--i': i }}>{c}</span>)}</span>
       </header>
       {banner && <div className="banner">{banner}</div>}
-      <main>
+      <main key={tab} className="page-enter">
         {tab === 'today' && <Today goCloset={() => setTab('closet')} />}
         {tab === 'closet' && <Closet addFiles={addFiles} onAddHandled={() => setAddFiles(null)} />}
         {tab === 'shop' && <Shop onBought={(f) => { setAddFiles([f]); setTab('closet'); }} />}

@@ -12,11 +12,14 @@ export function useBlobUrl(blob) {
   return url;
 }
 
-export function Thumb({ item, size = 'md', onClick, selected, badge }) {
+export function Thumb({ item, size = 'md', onClick, selected, badge, hover = false }) {
   const url = useBlobUrl(item?.image);
+  const alt = hover ? (item?.gallery || []).find((g) => g.image && g.label !== '背面')?.image || item?.gallery?.[0]?.image : null;
+  const altUrl = useBlobUrl(alt);
   return (
-    <button type="button" className={`thumb thumb-${size} ${selected ? 'is-selected' : ''}`} onClick={onClick} disabled={!onClick}>
-      {url ? <img src={url} alt={item?.name || ''} loading="lazy" /> : <span className="thumb-missing">削除済み</span>}
+    <button type="button" className={`thumb thumb-${size} ${selected ? 'is-selected' : ''} ${altUrl ? 'has-alt' : ''}`} onClick={onClick} disabled={!onClick}>
+      {url ? <img className="thumb-main" src={url} alt={item?.name || ''} loading="lazy" /> : <span className="thumb-missing">削除済み</span>}
+      {altUrl && <img className="thumb-alt" src={altUrl} alt="" loading="lazy" aria-hidden="true" />}
       {badge && <span className="thumb-badge">{badge}</span>}
     </button>
   );
@@ -27,7 +30,7 @@ export function BlobImg({ blob, alt = '', className }) {
   return url ? <img src={url} alt={alt} className={className} /> : null;
 }
 
-export function Modal({ title, onClose, children, wide }) {
+export function Modal({ title, onClose, children, wide, variant }) {
   useEffect(() => {
     const h = (e) => e.key === 'Escape' && onClose?.();
     window.addEventListener('keydown', h);
@@ -39,7 +42,7 @@ export function Modal({ title, onClose, children, wide }) {
   }, [onClose]);
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className={`modal ${wide ? 'modal-wide' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal ${wide ? 'modal-wide' : ''} ${variant ? `modal-${variant}` : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="閉じる"><IconClose /></button>

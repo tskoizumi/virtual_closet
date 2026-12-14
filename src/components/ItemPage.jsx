@@ -14,16 +14,12 @@ function daysAgo(t) {
 
 // ブランド公式オンラインブティックの商品ページ風の詳細表示
 export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
-  const shots = [{ label: 'メイン', image: item.image }, ...(item.gallery || [])].filter((s) => s.image);
-  const styling = (item.photos || []).filter((x) => x.role === 'styling');
-  const others = (item.photos || []).filter((x) => x.role !== 'styling');
+  const shots = [{ label: '正面', image: item.image }, ...(item.gallery || [])].filter((s) => s.image);
   const [idx, setIdx] = useState(0);
-  const track = useRef(null);
-  const go = (i) => {
-    setIdx(i);
-    const el = track.current;
-    if (el) el.scrollTo({ left: el.clientWidth * i, behavior: 'smooth' });
-  };
+  const [zoom, setZoom] = useState(null);
+  const touch = useRef(null);
+  const n = shots.length;
+  const go = (i) => setIdx(((i % n) + n) % n);
 
   const specs = [
     ['カテゴリ', [CATEGORY_LABEL[item.category], item.subcategory].filter(Boolean).join(' / ')],
@@ -35,40 +31,51 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
   ].filter(([, v]) => v);
 
   return (
-    <div className="pdp">
-      <div className="pdp-gallery">
+    <div className="pdp pdp-enter">
+      <div className="pdp-media">
         <div
-          className="pdp-track"
-          ref={track}
-          onScroll={(e) => {
-            const el = e.currentTarget;
-            const i = Math.round(el.scrollLeft / el.clientWidth);
-            if (i !== idx) setIdx(i);
+          className={`pdp-gallery ${zoom ? 'is-zoom' : ''}`}
+          onMouseMove={(e) => {
+            if (!window.matchMedia('(hover: hover)').matches) return;
+            const r = e.currentTarget.getBoundingClientRect();
+            setZoom({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 });
+          }}
+          onMouseLeave={() => setZoom(null)}
+          onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+          onTouchEnd={(e) => {
+            const dx = e.changedTouches[0].clientX - (touch.current ?? 0);
+            if (Math.abs(dx) > 40) go(idx + (dx < 0 ? 1 : -1));
           }}
         >
           {shots.map((s, i) => (
-            <div key={i} className="pdp-slide">
+            <div key={i} className={`pdp-slide ${i === idx ? 'is-active' : ''}`} style={i === idx && zoom ? { '--zx': `${zoom.x}%`, '--zy': `${zoom.y}%` } : undefined}>
               <BlobImg blob={s.image} alt={`${item.name} ${s.label}`} />
             </div>
           ))}
+          {n > 1 && (
+            <>
+              <button type="button" className="pdp-arrow pdp-prev" onClick={() => go(idx - 1)} aria-label="前の写真">‹</button>
+              <button type="button" className="pdp-arrow pdp-next" onClick={() => go(idx + 1)} aria-label="次の写真">›</button>
+              <div className="pdp-count">{String(idx + 1).padStart(2, '0')} / {String(n).padStart(2, '0')}</div>
+              <div className="pdp-dots">
+                {shots.map((s, i) => (
+                  <button key={i} type="button" className={i === idx ? 'is-active' : ''} onClick={() => go(i)} aria-label={s.label} />
+                ))}
+              </div>
+            </>
+          )}
         </div>
-        {shots.length > 1 && (
-          <div className="pdp-dots">
+        {n > 1 && (
+          <div className="pdp-thumbs">
             {shots.map((s, i) => (
-              <button key={i} type="button" className={i === idx ? 'is-active' : ''} onClick={() => go(i)} aria-label={s.label} />
+              <button key={i} type="button" className={i === idx ? 'is-active' : ''} onClick={() => go(i)} onMouseEnter={() => go(i)}>
+                <BlobImg blob={s.image} alt={s.label} />
+                <span>{s.label}</span>
+              </button>
             ))}
           </div>
         )}
       </div>
-      {shots.length > 1 && (
-        <div className="pdp-thumbs">
-          {shots.map((s, i) => (
-            <button key={i} type="button" className={i === idx ? 'is-active' : ''} onClick={() => go(i)}>
-              <BlobImg blob={s.image} alt={s.label} />
-            </button>
-          ))}
-        </div>
-      )}
 
       <div className="pdp-info">
         <div className="pdp-brand">
@@ -79,6 +86,13 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
         <p className="muted small">
           {daysAgo(item.lastWornAt)} ・ 着用{item.wearCount || 0}回{item.isFixed ? ' ・ 固定アイテム' : ''}
         </p>
+
+        {item.unchecked && (
+          <div className="pdp-notice">
+            <span>AIが登録した内容です。合っているか確認してください。</span>
+            <button className="btn btn-small" onClick={onEdit}>内容を確認</button>
+          </div>
+        )}
 
         <div className="pdp-actions">
           <button className="btn btn-primary" onClick={onWorn}>今日着た</button>
@@ -97,32 +111,10 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
           </>
         )}
 
-        {(item.stylingNotes || styling.length > 0) && (
+        {item.stylingNotes && (
           <>
             <h4>いつもの着こなし</h4>
-            <div className="pdp-styling">
-              {styling.map((x, i) => (
-                <div key={i} className="pdp-styling-row">
-                  <BlobImg blob={x.image} alt={x.label} />
-                  <span>{x.note || x.label}</span>
-                </div>
-              ))}
-              {item.stylingNotes && !styling.length && <p className="pdp-desc">{item.stylingNotes}</p>}
-            </div>
-          </>
-        )}
-
-        {others.length > 0 && (
-          <>
-            <h4>あなたが撮った写真</h4>
-            <div className="pdp-photos">
-              {others.map((x, i) => (
-                <figure key={i}>
-                  <BlobImg blob={x.image} alt={x.label} />
-                  <figcaption>{x.label}</figcaption>
-                </figure>
-              ))}
-            </div>
+            <p className="pdp-desc">{item.stylingNotes}</p>
           </>
         )}
 

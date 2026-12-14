@@ -122,9 +122,9 @@ export default function Closet({ addFiles, onAddHandled }) {
             </select>
           </div>
           <div className="grid">
-            {list.map((it) => (
-              <div key={it.id} className="grid-cell">
-                <Thumb item={it} onClick={() => (it.unchecked ? setEditing(it) : setViewingId(it.id))} badge={it.unchecked ? 'NEW' : it.isFixed ? '固定' : null} />
+            {list.map((it, i) => (
+              <div key={it.id} className="grid-cell" style={{ '--d': `${Math.min(i, 12) * 55}ms` }} onClick={() => setViewingId(it.id)}>
+                <Thumb item={it} hover onClick={() => setViewingId(it.id)} badge={it.unchecked ? 'NEW' : it.isFixed ? '固定' : null} />
                 {it.brand && <div className="cell-brand">{it.brand}{it.brandConfidence === 'guess' ? ' ?' : ''}</div>}
                 <div className="cell-name">{it.name}</div>
                 <div className="cell-meta">{daysAgo(it.lastWornAt)} ・ {it.wearCount || 0}回</div>
@@ -139,7 +139,7 @@ export default function Closet({ addFiles, onAddHandled }) {
       </datalist>
 
       {viewing && !editing && (
-        <Modal title={CATEGORY_LABEL[viewing.category] || 'アイテム'} onClose={() => setViewingId(null)}>
+        <Modal title={CATEGORY_LABEL[viewing.category] || 'アイテム'} onClose={() => setViewingId(null)} variant="pdp">
           <ItemPage
             item={viewing}
             onEdit={() => setEditing(viewing)}

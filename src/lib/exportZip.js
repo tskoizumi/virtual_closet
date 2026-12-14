@@ -50,7 +50,7 @@ export async function exportClosetZip() {
   files['item_data.txt'] = strToU8(JSON.stringify(itemData, null, 2));
   files['group.txt'] = strToU8(JSON.stringify(groups, null, 2));
   files['README.md'] = strToU8(
-    `# Closet 書き出しデータ (${date})\n- ${items.length}点。フォルダごとに写真と tag.txt（アイテム情報）。\n- item_data.txt: 全アイテムの情報 / group.txt: 写真の役割（main・back・detail・worn など）\n- 「元写真_」で始まる画像は登録時に撮った元の写真。\n`
+    `# NANIKIRU 書き出しデータ (${date})\n- ${items.length}点。フォルダごとに写真と tag.txt（アイテム情報）。\n- item_data.txt: 全アイテムの情報 / group.txt: 写真の役割（main・back・detail・worn など）\n- 「元写真_」で始まる画像は登録時に撮った元の写真。\n`
   );
 
   // 画像はもともと圧縮済みなので無圧縮で速く固める
