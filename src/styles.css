@@ -383,3 +383,34 @@ section > .chips::-webkit-scrollbar { display: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---- クローゼットの検索・絞り込み（Ruby版から） ---- */
+.closet-tools { margin: 4px 0 18px; display: flex; flex-direction: column; gap: 10px; }
+.closet-search { width: 100%; border: none; border-bottom: 1px solid var(--ink); background: transparent; padding: 10px 2px; font-size: 16px; outline: none; border-radius: 0; -webkit-appearance: none; appearance: none; }
+.closet-search::placeholder { color: var(--ink-2); }
+.closet-tools-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.closet-tools-row select { border: 1px solid var(--line); background-color: #fff; border-radius: var(--radius); padding: 8px 30px 8px 10px; font-size: 13px; outline: none; -webkit-appearance: none; appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%); background-position: calc(100% - 17px) 50%, calc(100% - 12px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.toggle-chip { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; font-size: 13px; cursor: pointer; user-select: none; background: #fff; }
+.toggle-chip input { position: absolute; opacity: 0; pointer-events: none; }
+.toggle-chip.is-active { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.closet-result { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--ink-2); letter-spacing: .04em; }
+.btn-link { border: none; background: none; padding: 0; font-size: 12px; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.closet-tools + .empty { margin-bottom: 18px; }
+
+/* ---- ログイン ---- */
+.app-auth main { min-height: 100vh; display: flex; align-items: center; justify-content: center; }
+.auth { width: 100%; max-width: 380px; padding: 40px 0; }
+.auth-inline { padding: 4px 0 0; max-width: 420px; }
+.auth-hero { text-align: center; margin-bottom: 36px; }
+.auth-hero .brand { display: block; font-size: 26px; margin-bottom: 8px; }
+.auth-tabs { display: flex; border-bottom: 1px solid var(--line); margin-bottom: 22px; }
+.auth-tabs button { flex: 1; border: none; background: none; padding: 12px 0; font-size: 14px; color: var(--ink-2); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.auth-tabs button.is-active { color: var(--ink); font-weight: 700; border-bottom-color: var(--ink); }
+.auth-submit { width: 100%; }
+.auth-guest { display: block; margin: 22px auto 0; font-size: 13px; }
+.top-account { position: absolute; right: 16px; border: none; background: none; font-size: 12px; color: var(--ink-2); cursor: pointer; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--soft); border-radius: var(--radius); margin-bottom: 10px; }
+.account-name { font-weight: 700; }
+details.panel > summary { cursor: pointer; color: var(--ink-2); }
+details.panel > summary + .panel { border-top: none; padding-top: 14px; }

@@ -12,9 +12,24 @@ import DetectFromPhoto from './DetectFromPhoto.jsx';
 
 const SORTS = [
   { value: 'new', label: '新しい順' },
-  { value: 'unworn', label: '着てない順' },
+  { value: 'old', label: '古い順' },
+  { value: 'name', label: '名前順' },
+  { value: 'brand', label: 'ブランド順' },
   { value: 'often', label: 'よく着る順' },
+  { value: 'few', label: 'あまり着ない順' },
+  { value: 'unworn', label: '眠っている順' },
+  { value: 'formal', label: 'きれいめ順' },
 ];
+const SEASONS = [
+  { value: '', label: 'すべての季節' },
+  { value: 'spring', label: '春' },
+  { value: 'summer', label: '夏' },
+  { value: 'autumn', label: '秋' },
+  { value: 'winter', label: '冬' },
+];
+const SLEEP_MS = 30 * 86400000;
+const isSleeping = (i) => !i.isFixed && (!i.lastWornAt || Date.now() - i.lastWornAt > SLEEP_MS);
+const ja = (a, b) => String(a || '').localeCompare(String(b || ''), 'ja');
 
 function daysAgo(t) {
   if (!t) return '未着用';
@@ -26,6 +41,11 @@ export default function Closet({ addFiles, onAddHandled }) {
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState('new');
+  const [q, setQ] = useState('');
+  const [season, setSeason] = useState('');
+  const [sleepOnly, setSleepOnly] = useState(false);
+  const filtered = q.trim() || season || sleepOnly || cat;
+  const clearFilters = () => { setQ(''); setSeason(''); setSleepOnly(false); setCat(''); };
   const [viewingId, setViewingId] = useState(null);
   const viewing = viewingId ? items.find((i) => i.id === viewingId) : null;
   const [editing, setEditing] = useState(null);
@@ -41,12 +61,30 @@ export default function Closet({ addFiles, onAddHandled }) {
 
   const list = useMemo(() => {
     let l = cat === 'unchecked' ? items.filter((i) => i.unchecked) : cat ? items.filter((i) => i.category === cat) : items;
+    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) {
+      l = l.filter((i) => {
+        const hay = [i.name, i.brand, i.subcategory, i.material, i.pattern, ...(i.colors || [])].join(' ').toLowerCase();
+        return words.every((w) => hay.includes(w));
+      });
+    }
+    if (season) l = l.filter((i) => (i.seasons || []).includes(season));
+    if (sleepOnly) l = l.filter(isSleeping);
     l = [...l];
-    if (sort === 'new') l.sort((a, b) => b.createdAt - a.createdAt);
-    if (sort === 'unworn') l.sort((a, b) => (a.lastWornAt || 0) - (b.lastWornAt || 0));
-    if (sort === 'often') l.sort((a, b) => (b.wearCount || 0) - (a.wearCount || 0));
+    const newest = (a, b) => (b.createdAt || 0) - (a.createdAt || 0);
+    const by = {
+      new: newest,
+      old: (a, b) => -newest(a, b),
+      name: (a, b) => ja(a.name, b.name),
+      brand: (a, b) => (!a.brand - !b.brand) || ja(a.brand, b.brand) || ja(a.name, b.name),
+      often: (a, b) => (b.wearCount || 0) - (a.wearCount || 0) || newest(a, b),
+      few: (a, b) => (a.wearCount || 0) - (b.wearCount || 0) || newest(a, b),
+      unworn: (a, b) => (a.lastWornAt || 0) - (b.lastWornAt || 0) || newest(a, b),
+      formal: (a, b) => (b.formality || 0) - (a.formality || 0) || newest(a, b),
+    };
+    l.sort(by[sort] || newest);
     return l;
-  }, [items, cat, sort]);
+  }, [items, cat, sort, q, season, sleepOnly]);
 
   const counts = useMemo(() => {
     const c = {};
@@ -54,7 +92,7 @@ export default function Closet({ addFiles, onAddHandled }) {
     return c;
   }, [items]);
 
-  const sleeping = items.filter((i) => !i.isFixed && (!i.lastWornAt || Date.now() - i.lastWornAt > 30 * 86400000)).length;
+  const sleeping = items.filter(isSleeping).length;
 
   return (
     <section>
@@ -114,13 +152,40 @@ export default function Closet({ addFiles, onAddHandled }) {
             value={cat}
             onChange={setCat}
           />
-          <div className="sort-row">
-            <select value={sort} onChange={(e) => setSort(e.target.value)}>
-              {SORTS.map((s) => (
-                <option key={s.value} value={s.value}>{s.label}</option>
-              ))}
-            </select>
+          <div className="closet-tools">
+            <input
+              type="search"
+              className="closet-search"
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="名前・ブランド・色で探す"
+              aria-label="クローゼットを検索"
+            />
+            <div className="closet-tools-row">
+              <select value={season} onChange={(e) => setSeason(e.target.value)} aria-label="季節">
+                {SEASONS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+              </select>
+              <select value={sort} onChange={(e) => setSort(e.target.value)} aria-label="並び替え">
+                {SORTS.map((x) => <option key={x.value} value={x.value}>{x.label}</option>)}
+              </select>
+              <label className={`toggle-chip ${sleepOnly ? 'is-active' : ''}`}>
+                <input type="checkbox" checked={sleepOnly} onChange={(e) => setSleepOnly(e.target.checked)} />
+                眠っている服だけ
+              </label>
+            </div>
+            {filtered && (
+              <div className="closet-result">
+                <span>{list.length} / {items.length}点</span>
+                <button type="button" className="btn-link" onClick={clearFilters}>条件をクリア</button>
+              </div>
+            )}
           </div>
+          {list.length === 0 && (
+            <div className="empty">
+              <p>条件に合う服がありません。</p>
+              <button className="btn btn-small" onClick={clearFilters}>条件をクリア</button>
+            </div>
+          )}
           <div className="grid">
             {list.map((it, i) => (
               <div key={it.id} className="grid-cell" style={{ '--d': `${Math.min(i, 12) * 55}ms` }} onClick={() => setViewingId(it.id)}>

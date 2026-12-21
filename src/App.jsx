@@ -7,6 +7,8 @@ import Settings from './components/Settings.jsx';
 import { api } from './lib/api.js';
 import { restoreQueue } from './lib/uploadQueue.js';
 import { startSync } from './lib/sync.js';
+import { subscribeAccount, isGuest, adoptExistingData } from './lib/account.js';
+import Auth from './components/Auth.jsx';
 import { IconToday, IconCloset, IconShop, IconAdvice, IconSettings } from './components/icons.jsx';
 
 const TABS = [
@@ -21,6 +23,11 @@ export default function App() {
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'today');
   const [addFiles, setAddFiles] = useState(null);
   const [banner, setBanner] = useState('');
+  const [account, setAccount] = useState(undefined);
+  const [checked, setChecked] = useState(false);
+  const [, rerender] = useState(0);
+  useEffect(() => subscribeAccount((a) => { setAccount(a); rerender((n) => n + 1); }), []);
+  useEffect(() => { adoptExistingData().finally(() => setChecked(true)); }, []);
 
   useEffect(() => {
     const h = () => {
@@ -52,10 +59,22 @@ export default function App() {
     return () => window.removeEventListener('scroll', h);
   }, []);
 
+  if (!checked) return null;
+  if (account === null && !isGuest()) {
+    return (
+      <div className="app app-auth">
+        <main className="page-enter">
+          <Auth onDone={() => setTab('closet')} />
+        </main>
+      </div>
+    );
+  }
+
   return (
     <div className={`app tab-${tab}${scrolled ? ' is-scrolled' : ''}`}>
       <header className="top">
         <span className="brand" onClick={() => setTab('today')}>{'NANIKIRU'.split('').map((c, i) => <span key={i} style={{ '--i': i }}>{c}</span>)}</span>
+        {account && <button type="button" className="top-account" onClick={() => setTab('settings')}>{account.name}</button>}
       </header>
       {banner && <div className="banner">{banner}</div>}
       <main key={tab} className="page-enter">

@@ -4,7 +4,7 @@ import { db, getProfile, setKV, getKV } from '../lib/db.js';
 import { api, getPasscode, setPasscode } from '../lib/api.js';
 import { resize, blobToDataURL, dataURLToBlob } from '../lib/image.js';
 import { PERSONAS } from '../lib/personas.js';
-import SyncPanel from './SyncPanel.jsx';
+import AccountPanel from './AccountPanel.jsx';
 import { exportClosetZip } from '../lib/exportZip.js';
 import { BlobImg, ErrorBox, FilePick, Spinner } from './ui.jsx';
 
@@ -112,9 +112,11 @@ export default function Settings() {
       <div className="page-head">
         <div>
           <h2 className="title">設定</h2>
-          <p className="muted">データは端末のブラウザ内に保存されます（クラウド同期をONにすると他の端末とも共有）</p>
+          <p className="muted">ログインすると、クローゼットがアカウントに保存されて、どの端末からでも使えます</p>
         </div>
       </div>
+
+      <AccountPanel />
 
       <div className="panel">
         <h4>スタイリストの性格</h4>
@@ -194,7 +196,6 @@ export default function Settings() {
         <ErrorBox error={hErr} />
       </div>
 
-      <SyncPanel />
 
       <div className="panel">
         <h4>データ</h4>
