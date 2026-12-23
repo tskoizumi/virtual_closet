@@ -1,16 +1,11 @@
 import { useRef, useState } from 'react';
 import { CATEGORY_LABEL } from '../lib/rules.js';
+import { dayKey, wornLabel } from '../lib/day.js';
 import { BlobImg } from './ui.jsx';
 
 const SEASON_LABEL = { spring: '春', summer: '夏', autumn: '秋', winter: '冬' };
 const FORMALITY = ['', '部屋着', 'ラフ', 'カジュアル', 'きれいめ', 'フォーマル'];
 const WARMTH = ['', '真夏', '夏', '春秋', '秋冬', '真冬'];
-
-function daysAgo(t) {
-  if (!t) return '未着用';
-  const d = Math.floor((Date.now() - t) / 86400000);
-  return d === 0 ? '今日' : `${d}日前`;
-}
 
 // ブランド公式オンラインブティックの商品ページ風の詳細表示
 export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
@@ -19,6 +14,7 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
   const [zoom, setZoom] = useState(null);
   const touch = useRef(null);
   const n = shots.length;
+  const wornToday = Boolean(item.lastWornAt) && dayKey(item.lastWornAt) === dayKey();
   const go = (i) => setIdx(((i % n) + n) % n);
 
   const specs = [
@@ -84,7 +80,7 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
         </div>
         <h3 className="pdp-name">{item.name}</h3>
         <p className="muted small">
-          {daysAgo(item.lastWornAt)} ・ 着用{item.wearCount || 0}回{item.isFixed ? ' ・ 固定アイテム' : ''}
+          {wornLabel(item.lastWornAt)}{item.wearCount > 0 && ` ・ 着用${item.wearCount}回`}{item.isFixed ? ' ・ 固定アイテム' : ''}
         </p>
 
         {item.unchecked && (
@@ -95,7 +91,7 @@ export default function ItemPage({ item, onEdit, onWorn, onDelete }) {
         )}
 
         <div className="pdp-actions">
-          <button className="btn btn-primary" onClick={onWorn}>今日着た</button>
+          <button className="btn btn-primary" onClick={onWorn} disabled={wornToday}>{wornToday ? '今日着た（記録済み）' : '今日着た'}</button>
           <button className="btn" onClick={onEdit}>編集</button>
         </div>
 

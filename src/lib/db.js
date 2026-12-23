@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { dayKey } from './day.js';
 
 // データはまず端末のブラウザ内(IndexedDB)に保存される。
 // クラウド同期をONにすると、変更が sync.js 経由でサーバーのD1にも反映される。
@@ -95,16 +96,20 @@ export async function markWorn(itemIds, when = Date.now()) {
     for (const id of itemIds) {
       const it = await db.items.get(id);
       if (!it) continue;
+      // 同じ日にもう記録した服は数えない（コーデで決めたあと、服のページでも押すと2回になっていた）
+      if (it.lastWornAt && dayKey(it.lastWornAt) === dayKey(when)) continue;
       prev[id] = it.lastWornAt || null;
       await db.items.update(id, { wearCount: (it.wearCount || 0) + 1, lastWornAt: when });
     }
   });
-  return prev; // 取り消すときに戻す、前の最終着用日
+  return prev; // 実際に数えた服と、取り消すときに戻す前の最終着用日
 }
 
-export async function wearOutfit(outfit) {
+// instead: 先に決めていた今日のコーデ。差し替えるときは、その記録を取り消してから書く
+export async function wearOutfit(outfit, instead) {
   const when = Date.now();
   await db.transaction('rw', db.items, db.outfits, async () => {
+    if (instead) await unwearOutfit(instead);
     const wornPrev = await markWorn([...outfit.itemIds, ...(outfit.fixedIds || [])], when);
     await db.outfits.update(outfit.id, { worn: true, wornAt: when, wornPrev });
   });

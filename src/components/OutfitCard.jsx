@@ -8,39 +8,24 @@ const ORDER = ['outer', 'tops', 'bottoms', 'shoes', 'bag', 'accessory', 'other']
 
 // 1着分を1枚の面に並べる。主役（アウター、無ければトップス）を大きく、残りを着る順に。
 // 横に流すと4点目以降が画面の外に出て、全身の色の合い方が見えなかった
-export function LookBoard({ ids, fixedIds = [], byId }) {
+function LookBoard({ ids, byId }) {
   const sorted = [...ids].sort((a, b) => ORDER.indexOf(byId[a]?.category || 'other') - ORDER.indexOf(byId[b]?.category || 'other'));
-  const n = sorted.length;
-  const side = n <= 3 ? n - 1 : n === 4 ? 3 : 2; // 主役の右に積む数
-  const rest = n - 1 - side;
+  const rest = sorted.slice(1);
+  // 残りが3点以上なら2列に。靴とパンツの色が見える大きさを保ち、点数が増えても面の高さは変えない
+  const cols = rest.length > 2 ? 2 : 1;
   return (
-    <div className="look" style={{ '--side': Math.max(side, 1), '--rest': Math.max(rest, 1) }}>
-      <div className={`look-main ${side ? '' : 'is-alone'}`}>
-        <Thumb item={byId[sorted[0]]} />
-        {side > 0 && (
-          <div className="look-side">
-            {sorted.slice(1, 1 + side).map((id) => <Thumb key={id} item={byId[id]} />)}
-          </div>
-        )}
-      </div>
-      {rest > 0 && (
-        <div className="look-rest">
-          {sorted.slice(1 + side).map((id) => <Thumb key={id} item={byId[id]} />)}
+    <div className={`look-main cols-${cols} ${rest.length ? '' : 'is-alone'}`}>
+      <Thumb item={byId[sorted[0]]} />
+      {rest.length > 0 && (
+        <div className={`look-side ${cols === 2 && rest.length % 2 ? 'is-odd' : ''}`}>
+          {rest.map((id) => <Thumb key={id} item={byId[id]} />)}
         </div>
       )}
-      <ul className="look-list">
-        {sorted.map((id) => (
-          <li key={id}>
-            {byId[id]?.name || '削除済み'}
-            {fixedIds.includes(id) && <small>いつも</small>}
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }
 
-export default function OutfitCard({ outfit, byId, index, decided }) {
+export default function OutfitCard({ outfit, byId, index, decided, instead }) {
   const [askWhy, setAskWhy] = useState(false);
   const [why, setWhy] = useState('');
   const [tryOpen, setTryOpen] = useState(false);
@@ -55,14 +40,27 @@ export default function OutfitCard({ outfit, byId, index, decided }) {
   // 二度押しで着用回数が2回増えないように、書き込みが終わるまで押せなくする
   const wear = async (fn) => {
     setBusy(true);
-    try { await fn(outfit); } finally { setBusy(false); }
+    try { await fn(outfit, instead); } finally { setBusy(false); }
   };
 
   return (
     <article className={`outfit ${decided ? 'is-decided' : ''}`}>
-      <LookBoard ids={all} fixedIds={outfit.fixedIds} byId={byId} />
+      <div className="look">
+        <LookBoard ids={all} byId={byId} />
+        {!decided && (
+          <button className="btn btn-primary btn-block" disabled={busy} onClick={() => wear(wearOutfit)}>{instead ? 'こっちに替える' : 'これ着る'}</button>
+        )}
+      </div>
       <div className="outfit-text">
         <h3>{!decided && <span className="outfit-no">{index + 1}</span>}{outfit.title}</h3>
+        <ul className="look-list">
+          {all.map((id) => (
+            <li key={id}>
+              {byId[id]?.name || '削除済み'}
+              {outfit.fixedIds?.includes(id) && <small>いつも</small>}
+            </li>
+          ))}
+        </ul>
         {outfit.reason && <p className="outfit-reason">{outfit.reason}</p>}
         {outfit.styling_tip && <p className="outfit-tip">{outfit.styling_tip}</p>}
         {outfit.tryon && (
@@ -76,14 +74,11 @@ export default function OutfitCard({ outfit, byId, index, decided }) {
             {outfit.wornPrev && <button className="btn btn-small btn-ghost" disabled={busy} onClick={() => wear(unwearOutfit)}>やっぱり着ない</button>}
           </div>
         ) : (
-          <>
-            <button className="btn btn-primary btn-block" disabled={busy} onClick={() => wear(wearOutfit)}>これ着る</button>
-            <div className="outfit-actions">
-              <button className={`btn btn-small ${outfit.rating === 'up' ? 'is-on' : ''}`} aria-pressed={outfit.rating === 'up'} onClick={() => rate('up')}>好き</button>
-              <button className={`btn btn-small ${outfit.rating === 'down' ? 'is-on' : ''}`} aria-pressed={outfit.rating === 'down'} onClick={() => rate('down')}>微妙</button>
-              <button className="btn btn-small" onClick={() => setTryOpen(true)}>試着イメージ</button>
-            </div>
-          </>
+          <div className="outfit-actions">
+            <button className={`btn btn-small ${outfit.rating === 'up' ? 'is-on' : ''}`} aria-pressed={outfit.rating === 'up'} onClick={() => rate('up')}>好き</button>
+            <button className={`btn btn-small ${outfit.rating === 'down' ? 'is-on' : ''}`} aria-pressed={outfit.rating === 'down'} onClick={() => rate('down')}>微妙</button>
+            <button className="btn btn-small" onClick={() => setTryOpen(true)}>試着イメージ</button>
+          </div>
         )}
         {askWhy && (
           <form

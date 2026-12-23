@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, markWorn } from '../lib/db.js';
 import { CATEGORY_LABEL, SLEEP_DAYS, idleDays } from '../lib/rules.js';
+import { wornLabel } from '../lib/day.js';
 import { Chips, Modal, Thumb } from './ui.jsx';
 import ItemEditor from './ItemEditor.jsx';
 import ItemPage from './ItemPage.jsx';
@@ -30,13 +31,7 @@ const SEASONS = [
 const isSleeping = (i) => !i.isFixed && idleDays(i) >= SLEEP_DAYS;
 const ja = (a, b) => String(a || '').localeCompare(String(b || ''), 'ja');
 
-function daysAgo(t) {
-  if (!t) return '未着用';
-  const d = Math.floor((Date.now() - t) / 86400000);
-  return d === 0 ? '今日' : `${d}日前`;
-}
-
-export default function Closet({ addFiles, onAddHandled }) {
+export default function Closet({ addFiles, onAddHandled, startDetect, onDetectHandled }) {
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
   const [cat, setCat] = useState('');
   const [sort, setSort] = useState('new');
@@ -49,7 +44,8 @@ export default function Closet({ addFiles, onAddHandled }) {
   const viewing = viewingId ? items.find((i) => i.id === viewingId) : null;
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
-  const [detecting, setDetecting] = useState(false);
+  const [detecting, setDetecting] = useState(Boolean(startDetect));
+  const closeDetect = () => { setDetecting(false); onDetectHandled?.(); };
   const showAdd = adding || (addFiles && addFiles.length > 0);
   const jobs = useUploadJobs();
   const pending = jobs.filter((j) => ['working', 'waiting', 'grouping'].includes(j.status)).length;
@@ -129,11 +125,11 @@ export default function Closet({ addFiles, onAddHandled }) {
 
       {items.length === 0 ? (
         <div className="empty">
-          <p>まだ服が登録されていません。</p>
-          <p className="muted">まずはトップス・ボトムス・靴を数点ずつ登録すると、コーデ提案が使えるようになります。</p>
+          <p><strong>いま着ている服を、全身で1枚。</strong></p>
+          <p className="muted">AIが1点ずつ切り分けて登録します。トップス・ボトムス・靴がそろえば、その場でコーデ提案が使えます。</p>
           <div className="row" style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
-            <button className="btn btn-primary" onClick={() => setAdding(true)}>最初の1着を登録する</button>
-            <button className="btn" onClick={() => setDetecting(true)}>コーデ写真からまとめて登録</button>
+            <button className="btn btn-primary" onClick={() => setDetecting(true)}>全身写真から始める</button>
+            <button className="btn" onClick={() => setAdding(true)}>1着ずつ登録する</button>
           </div>
         </div>
       ) : (
@@ -188,7 +184,7 @@ export default function Closet({ addFiles, onAddHandled }) {
                 <Thumb item={it} hover onClick={() => setViewingId(it.id)} badge={it.unchecked ? 'NEW' : it.isFixed ? '固定' : null} />
                 <div className={`cell-brand ${it.brand ? '' : 'is-sub'}`}>{it.brand ? `${it.brand}${it.brandConfidence === 'guess' ? ' ?' : ''}` : it.subcategory || CATEGORY_LABEL[it.category]}</div>
                 <div className="cell-name">{it.name}</div>
-                <div className={`cell-meta ${isSleeping(it) ? 'is-sleeping' : ''}`}>{it.lastWornAt ? `${daysAgo(it.lastWornAt)}に着た・${it.wearCount || 0}回` : 'まだ着ていない'}</div>
+                <div className={`cell-meta ${isSleeping(it) ? 'is-sleeping' : ''}`}>{wornLabel(it.lastWornAt)}{it.wearCount > 0 && `・${it.wearCount}回`}</div>
               </div>
             ))}
           </div>
@@ -204,7 +200,7 @@ export default function Closet({ addFiles, onAddHandled }) {
           <ItemPage
             item={viewing}
             onEdit={() => setEditing(viewing)}
-            onWorn={async () => { await markWorn([viewing.id]); setViewingId(null); }}
+            onWorn={() => markWorn([viewing.id])}
             onDelete={async () => {
               if (confirm(`「${viewing.name}」を削除しますか？`)) {
                 await db.items.delete(viewing.id);
@@ -248,8 +244,8 @@ export default function Closet({ addFiles, onAddHandled }) {
       )}
 
       {detecting && (
-        <Modal title="コーデ写真から登録" onClose={() => setDetecting(false)} wide>
-          <DetectFromPhoto onClose={() => setDetecting(false)} />
+        <Modal title="コーデ写真から登録" onClose={closeDetect} wide>
+          <DetectFromPhoto onClose={closeDetect} />
         </Modal>
       )}
 

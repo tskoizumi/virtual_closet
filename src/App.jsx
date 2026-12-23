@@ -22,6 +22,7 @@ const TABS = [
 export default function App() {
   const [tab, setTab] = useState(() => location.hash.slice(1) || 'today');
   const [addFiles, setAddFiles] = useState(null);
+  const [startDetect, setStartDetect] = useState(false);
   const [banner, setBanner] = useState('');
   const [account, setAccount] = useState(undefined);
   const [checked, setChecked] = useState(false);
@@ -78,8 +79,8 @@ export default function App() {
       </header>
       {banner && <div className="banner">{banner}</div>}
       <main key={tab} className="page-enter">
-        {tab === 'today' && <Today goCloset={() => setTab('closet')} />}
-        {tab === 'closet' && <Closet addFiles={addFiles} onAddHandled={() => setAddFiles(null)} />}
+        {tab === 'today' && <Today goCloset={(detect) => { setStartDetect(Boolean(detect)); setTab('closet'); }} />}
+        {tab === 'closet' && <Closet addFiles={addFiles} onAddHandled={() => setAddFiles(null)} startDetect={startDetect} onDetectHandled={() => setStartDetect(false)} />}
         {tab === 'shop' && <Shop onBought={(f) => { setAddFiles([f]); setTab('closet'); }} />}
         {tab === 'review' && <Review />}
         {tab === 'settings' && <Settings />}

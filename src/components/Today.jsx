@@ -1,143 +1,111 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getProfile, newId, compactItem } from '../lib/db.js';
+import { db, getProfile } from '../lib/db.js';
 import { getWeather } from '../lib/weather.js';
-import { buildCandidates, validateOutfit, historyLines, sleepingPick, weatherAdvice, idleDays, OCCASIONS, CATEGORY_LABEL } from '../lib/rules.js';
-import { forAI } from '../lib/image.js';
-import { api } from '../lib/api.js';
-import { PERSONAS } from '../lib/personas.js';
+import { sleepingPick, weatherAdvice, idleDays, OCCASIONS, CATEGORY_LABEL } from '../lib/rules.js';
+import { dayKey, today as todayDate } from '../lib/day.js';
+import { cancelSuggest, subscribeSuggest, suggest, suggestState } from '../lib/suggest.js';
 import { Chips, ErrorBox, Modal, Spinner, Thumb } from './ui.jsx';
 import OutfitCard from './OutfitCard.jsx';
 
-// 今日の日付（端末の時刻）。昨日の提案を今日の提案として出さないための印
-const dayKey = (t = Date.now()) => new Date(t).toLocaleDateString('sv-SE');
+const WEATHER_MS = 30 * 60000;
 
 export default function Today({ goCloset }) {
   const items = useLiveQuery(() => db.items.toArray(), []);
   const byId = useMemo(() => Object.fromEntries((items || []).map((i) => [i.id, i])), [items]);
+  const [day, setDay] = useState(() => dayKey());
   const [weather, setWeather] = useState(null);
   const [wErr, setWErr] = useState(null);
-  const [manualTemp, setManualTemp] = useState({ max: 20, min: 12 });
+  const [manualTemp, setManualTemp] = useState({ max: '', min: '' });
   const [occasion, setOccasion] = useState('学校');
   const [extra, setExtra] = useState('');
   const [must, setMust] = useState([]);
   const [picking, setPicking] = useState(false);
-  const [busy, setBusy] = useState('');
-  const [error, setError] = useState(null);
-  const [notes, setNotes] = useState([]);
-  const [resultIds, setResultIds] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem('vc_today') || '[]'); } catch { return []; }
-  });
-  const results = useLiveQuery(
-    async () => (resultIds.length ? (await db.outfits.bulkGet(resultIds)).filter(Boolean) : []),
-    [resultIds]
-  );
-  const recent = useLiveQuery(() => db.outfits.orderBy('createdAt').reverse().limit(30).toArray(), []) || [];
   const [openForm, setOpenForm] = useState(false);
+  const { busy, error, notes } = useSyncExternalStore(subscribeSuggest, suggestState);
+  // 提案は端末のDBから引く。開き直しても、同期した別の端末でも、今日の3案が同じように出る
+  const recent = useLiveQuery(() => db.outfits.orderBy('createdAt').reverse().limit(30).toArray(), []);
+  const past = useLiveQuery(() => db.outfits.orderBy('createdAt').reverse().filter((o) => o.worn || o.rating).limit(60).toArray(), []) || [];
 
-  const loadWeather = async () => {
+  const wx = useRef({ at: 0, p: null });
+  const loadWeather = useCallback(() => {
     setWErr(null);
-    try {
-      const p = await getProfile();
-      setWeather(await getWeather(p.city));
-    } catch (e) {
+    const p = getProfile().then((x) => getWeather(x.city));
+    wx.current = { at: Date.now(), p };
+    p.then((v) => wx.current.p === p && setWeather(v)).catch((e) => {
+      if (wx.current.p !== p) return;
+      setWeather(null);
       setWErr(e);
-    }
-  };
-  useEffect(() => { loadWeather(); }, []);
+    });
+  }, []);
 
-  if (!items) return <Spinner />;
+  // 開きっぱなしで翌朝を迎えても、昨日の答えを今日の答えとして見せない
+  useEffect(() => {
+    loadWeather();
+    const wake = () => {
+      if (document.hidden) return;
+      setDay((d) => {
+        const now = dayKey();
+        if (now === d) return d;
+        wx.current.at = 0;
+        setMust([]);
+        setExtra('');
+        setOpenForm(false);
+        return now;
+      });
+      setTimeout(() => { if (Date.now() - wx.current.at > WEATHER_MS) loadWeather(); }, 0);
+    };
+    const t = setInterval(wake, 60000);
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('pageshow', wake);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('pageshow', wake);
+    };
+  }, [loadWeather]);
+
+  if (!items || !recent) return <Spinner />;
 
   const counts = {};
   items.forEach((i) => !i.isFixed && (counts[i.category] = (counts[i.category] || 0) + 1));
-  const lacking = ['tops', 'bottoms', 'shoes'].filter((c) => !counts[c]);
+  const NEED = ['tops', 'bottoms', 'shoes'];
+  const lacking = NEED.filter((c) => !counts[c]);
 
-  const generate = async (mustNow = must) => {
-    setError(null);
-    setNotes([]);
+  // 天気を待ってから頼む。取れなかったときは、本人が入れた気温だけを使う（仮の気温では頼まない）
+  const weatherForAI = async () => {
     try {
-      const w = weather || { tempMax: Number(manualTemp.max), tempMin: Number(manualTemp.min), weatherText: '手入力', precipProb: null };
-      const profile = await getProfile();
-      const { candidates, missing, notes: n } = buildCandidates(items, { weather: w, occasion, mustInclude: mustNow, recentDays: profile.recentDays });
-      if (missing.length) throw new Error(`今日の条件に合う${missing.map((c) => CATEGORY_LABEL[c]).join('・')}がありません。登録を増やすか条件を変えてください`);
-      const nts = [...n];
-
-      setBusy('アイテム画像を準備中…');
-      const images = [];
-      for (const c of candidates.slice(0, 40)) images.push({ id: c.id, ...(await forAI(c.image, 256)) });
-
-      const fixed = items.filter((i) => i.isFixed);
-      const history = historyLines(recent, byId);
-      const payload = {
-        candidates: candidates.map((c) => ({ ...compactItem(c), recent: c.recent, wearCount: c.wearCount || 0 })),
-        images,
-        context: {
-          date: new Date().toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' }),
-          tempMax: w.tempMax, tempMin: w.tempMin, precipProb: w.precipProb, weatherText: w.weatherText,
-          occasion, extra, mustInclude: mustNow,
-        },
-        profile: { personaPrompt: PERSONAS[profile.persona]?.prompt, styleNotes: profile.styleNotes },
-        history,
-        fixed: fixed.map((f) => f.name),
-      };
-      const candById = Object.fromEntries(candidates.map((c) => [c.id, c]));
-
-      const valid = [];
-      const seen = new Set();
-      let retryNote = '';
-      for (let attempt = 0; attempt < 3 && valid.length < 3; attempt++) {
-        setBusy(attempt === 0 ? 'スタイリストが考え中…' : `条件を満たさない案があったので再提案中…（${attempt + 1}回目）`);
-        const res = await api('outfits', { ...payload, retryNote });
-        const problems = [];
-        for (const o of res.outfits || []) {
-          const v = validateOutfit(o.itemIds || [], candById, { mustInclude: mustNow });
-          const key = [...v.ids].sort().join(',');
-          if (v.ok && !seen.has(key)) {
-            seen.add(key);
-            valid.push({ ...o, itemIds: v.ids });
-          } else if (!v.ok) problems.push(`「${o.title}」: ${v.problems.join('、')}`);
-        }
-        retryNote = problems.join('\n') + (valid.length ? `\nすでに採用した案と被らないこと: ${valid.map((v) => v.itemIds.join('+')).join(' / ')}` : '');
-      }
-      if (valid.length === 0) throw new Error('条件を満たすコーデを作れませんでした。登録アイテムを増やすか条件を変えてください');
-      if (valid.length < 3) nts.push(`条件を満たすコーデが${valid.length}案しか作れませんでした`);
-
-      const now = Date.now();
-      const records = valid.slice(0, 3).map((o, i) => ({
-        id: newId(),
-        createdAt: now + i,
-        title: o.title,
-        itemIds: o.itemIds,
-        fixedIds: fixed.map((f) => f.id),
-        reason: o.reason,
-        styling_tip: o.styling_tip,
-        context: { ...payload.context, persona: profile.persona },
-        rating: null,
-        worn: false,
-      }));
-      await db.outfits.bulkAdd(records);
-      const ids = records.map((r) => r.id);
-      setResultIds(ids);
-      sessionStorage.setItem('vc_today', JSON.stringify(ids));
-      setNotes(nts);
+      return await wx.current.p;
+    } catch {
+      const { max, min } = manualTemp;
+      if (max === '' || min === '') throw new Error('天気を取得できていません。上の欄に今日の最高・最低気温を入れてください');
+      return { tempMax: Number(max), tempMin: Number(min), weatherText: '手入力', precipProb: null };
+    }
+  };
+  const generate = async (mustNow = must) => {
+    if (await suggest({ items, getWeather: weatherForAI, occasion, extra, must: mustNow })) {
       setOpenForm(false);
-    } catch (e) {
-      setError(e);
-    } finally {
-      setBusy('');
+      window.scrollTo({ top: 0 });
     }
   };
 
-  const today = (results || []).filter((o) => dayKey(o.createdAt) === dayKey());
-  const decided = recent.find((o) => o.worn && dayKey(o.wornAt || o.createdAt) === dayKey());
-  const looks = decided ? [] : today;
-  const history = recent.filter((o) => o.id !== decided?.id && !today.includes(o) && (o.worn || o.rating));
+  const decided = past.find((o) => o.worn && dayKey(o.wornAt || o.createdAt) === day);
+  const latest = recent.find((o) => o.batchId ? o.forDay === day : !o.worn && dayKey(o.createdAt) === day);
+  const looks = !latest ? [] : recent
+    .filter((o) => (latest.batchId ? o.batchId === latest.batchId : !o.batchId && !o.worn && dayKey(o.createdAt) === day))
+    // 決めたあとは、決めたときより後に出した案だけを差し替え候補にする
+    .filter((o) => !decided || (o.id !== decided.id && o.createdAt > decided.wornAt))
+    // 服を消したら、その服を使う案は出さない
+    .filter((o) => o.itemIds.every((id) => byId[id]))
+    .sort((a, b) => a.createdAt - b.createdAt);
+  const history = past.filter((o) => o.id !== decided?.id && !looks.includes(o)).slice(0, 30);
   const showForm = openForm || (!decided && looks.length === 0) || Boolean(busy) || Boolean(error);
   const nap = weather && !decided && looks.length === 0 ? sleepingPick(items, { weather, occasion }) : null;
   const week = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date();
+    const d = todayDate();
     d.setDate(d.getDate() - (6 - i));
-    const o = recent.find((x) => x.worn && dayKey(x.wornAt || x.createdAt) === dayKey(d));
+    const key = d.toLocaleDateString('sv-SE');
+    const o = past.find((x) => x.worn && dayKey(x.wornAt || x.createdAt) === key);
     const id = o && (o.itemIds.find((x) => byId[x]?.category === 'outer') || o.itemIds.find((x) => byId[x]?.category === 'tops') || o.itemIds[0]);
     return { d, o, id };
   });
@@ -147,7 +115,7 @@ export default function Today({ goCloset }) {
       <div className="page-head">
         <div>
           <h2 className="title">{decided ? '今日はこれ' : looks.length ? 'どれ着る？' : '今日、何着る？'}</h2>
-          <p className="muted">{new Date().toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
+          <p className="muted">{todayDate().toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'long' })}</p>
         </div>
       </div>
 
@@ -162,7 +130,7 @@ export default function Today({ goCloset }) {
           </>
         ) : wErr ? (
           <div className="weather-manual">
-            <span className="muted small">天気を取得できませんでした（{wErr.message}）。気温を手入力：</span>
+            <span className="muted small">天気を取得できませんでした（{wErr.message}）。今日の気温を入れてください。</span>
             <div className="row">
               <label>最高 <input type="number" value={manualTemp.max} onChange={(e) => setManualTemp({ ...manualTemp, max: e.target.value })} />°</label>
               <label>最低 <input type="number" value={manualTemp.min} onChange={(e) => setManualTemp({ ...manualTemp, min: e.target.value })} />°</label>
@@ -176,9 +144,10 @@ export default function Today({ goCloset }) {
 
       {decided && <OutfitCard outfit={decided} byId={byId} decided />}
 
+      {decided && looks.length > 0 && !busy && <h3 className="swap-head">差し替え候補</h3>}
       {looks.length > 0 && !busy && (
         <div className="outfits">
-          {looks.map((o, i) => <OutfitCard key={o.id} outfit={o} byId={byId} index={i} />)}
+          {looks.map((o, i) => <OutfitCard key={o.id} outfit={o} byId={byId} index={i} instead={decided} />)}
         </div>
       )}
 
@@ -186,8 +155,12 @@ export default function Today({ goCloset }) {
 
       {lacking.length > 0 ? (
         <div className="empty">
-          <p>コーデ提案には {lacking.map((c) => CATEGORY_LABEL[c]).join('・')} の登録が必要です。</p>
-          <button className="btn btn-primary" onClick={goCloset}>服を登録する</button>
+          <p><strong>{items.length === 0 ? 'いま着ている服を、全身で1枚。' : `あと${lacking.map((c) => CATEGORY_LABEL[c]).join('と')}があれば、組めます。`}</strong></p>
+          <ul className="need">
+            {NEED.map((c) => <li key={c} className={counts[c] ? 'is-have' : ''}>{CATEGORY_LABEL[c]}{counts[c] ? ` ${counts[c]}` : ' まだ'}</li>)}
+          </ul>
+          <button className="btn btn-primary btn-block" onClick={() => goCloset(true)}>全身写真からまとめて登録</button>
+          <button className="btn btn-ghost" onClick={() => goCloset(false)}>1着ずつ登録する</button>
         </div>
       ) : !showForm ? (
         <button className="btn btn-block" onClick={() => setOpenForm(true)}>{decided ? '別のコーデも考える' : '条件を変えて考え直す'}</button>
@@ -210,10 +183,12 @@ export default function Today({ goCloset }) {
               <button className="btn btn-small" onClick={() => setPicking(true)}>選ぶ</button>
             </div>
           </div>
-          {busy ? <Spinner label={busy} /> : (
+          {busy ? (
+            <div className="busy-row"><Spinner label={busy} /><button type="button" className="btn btn-small" onClick={cancelSuggest}>やめる</button></div>
+          ) : (
             <button className="btn btn-primary btn-block" onClick={() => generate()}>コーデを3つ考えて</button>
           )}
-          <ErrorBox error={error} />
+          <ErrorBox error={error} onRetry={() => generate()} />
         </div>
       )}
 

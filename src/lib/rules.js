@@ -1,3 +1,4 @@
+import { daysSince } from './day.js';
 // コーデ候補の絞り込み（コード側のルール）と、AI出力の検証
 
 export const CATEGORY_LABEL = {
@@ -96,7 +97,7 @@ export function historyLines(outfits, byId, limit = 15) {
 // 30日以上着ていない服。登録したばかりの服は「眠っている」とは言わない
 export const SLEEP_DAYS = 30;
 export function idleDays(item, now = Date.now()) {
-  return Math.floor((now - (item.lastWornAt || item.createdAt || now)) / 86400000);
+  return daysSince(item.lastWornAt || item.createdAt || now, now);
 }
 export function sleepingPick(items, { weather, occasion }) {
   const { candidates } = buildCandidates(items, { weather, occasion });
