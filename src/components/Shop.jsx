@@ -5,7 +5,7 @@ import { api } from '../lib/api.js';
 import { forAI } from '../lib/image.js';
 import { validateOutfit, CATEGORY_LABEL } from '../lib/rules.js';
 import { PERSONAS } from '../lib/personas.js';
-import { ErrorBox, FilePick, Spinner, Thumb, useBlobUrl, usePaste } from './ui.jsx';
+import { ErrorBox, FilePick, PhotoDrop, Spinner, Thumb, useBlobUrl, usePaste } from './ui.jsx';
 
 export default function Shop({ onBought }) {
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
@@ -54,17 +54,15 @@ export default function Shop({ onBought }) {
       <div className="page-head">
         <div>
           <h2 className="title">買い物の相談</h2>
-          <p className="muted">買う前に、手持ちとの相性をチェック</p>
+          <p className="muted">似た服を持っていないか、手持ちと何通り組めるか</p>
         </div>
       </div>
 
       <div className="panel">
-        <p className="muted small">ECサイトの商品ページのスクショか、店頭で撮った写真を選んでください（PCなら貼り付けもOK）。</p>
-        <div className="row">
-          <FilePick label="スクショを選ぶ" onFiles={(f) => pick(f[0])} className="btn" />
-          <FilePick label="店頭で撮る" capture="environment" onFiles={(f) => pick(f[0])} className="btn" />
-        </div>
-        {url && <img src={url} alt="候補の商品" className="shop-img" />}
+        <PhotoDrop url={url} alt="候補の商品" onFile={pick} hint="迷っている服を、1枚。通販のスクショでも、店で撮った写真でも。">
+          <FilePick label="店頭で撮る" capture="environment" onFiles={(f) => pick(f[0])} className={`btn ${url ? 'btn-small' : 'btn-primary'}`} />
+          <FilePick label="スクショを選ぶ" onFiles={(f) => pick(f[0])} className={`btn ${url ? 'btn-small' : ''}`} />
+        </PhotoDrop>
         {file && !busy && (
           <button className="btn btn-primary btn-block" onClick={run} disabled={items.length === 0}>
             {items.length === 0 ? 'まずクローゼットに服を登録してください' : '手持ちと照合する'}

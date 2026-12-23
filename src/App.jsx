@@ -73,7 +73,7 @@ export default function App() {
   return (
     <div className={`app tab-${tab}${scrolled ? ' is-scrolled' : ''}`}>
       <header className="top">
-        <span className="brand" onClick={() => setTab('today')}>{'NANIKIRU'.split('').map((c, i) => <span key={i} style={{ '--i': i }}>{c}</span>)}</span>
+        <button type="button" className="brand" aria-label="NANIKIRU 今日のコーデへ" onClick={() => setTab('today')}>{'NANIKIRU'.split('').map((c, i) => <span key={i} style={{ '--i': i }}>{c}</span>)}</button>
         {account && <button type="button" className="top-account" onClick={() => setTab('settings')}>{account.name}</button>}
       </header>
       {banner && <div className="banner">{banner}</div>}
@@ -84,9 +84,9 @@ export default function App() {
         {tab === 'review' && <Review />}
         {tab === 'settings' && <Settings />}
       </main>
-      <nav className="nav">
+      <nav className="nav" aria-label="メニュー">
         {TABS.map((t) => (
-          <button key={t.key} className={tab === t.key ? 'is-active' : ''} onClick={() => setTab(t.key)}>
+          <button key={t.key} className={tab === t.key ? 'is-active' : ''} aria-current={tab === t.key ? 'page' : undefined} onClick={() => setTab(t.key)}>
             <span className="nav-icon"><t.Icon /></span>
             <span>{t.label}</span>
           </button>

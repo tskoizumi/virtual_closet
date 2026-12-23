@@ -4,7 +4,7 @@ import { db, getProfile, compactItem } from '../lib/db.js';
 import { api } from '../lib/api.js';
 import { forAI } from '../lib/image.js';
 import { PERSONAS } from '../lib/personas.js';
-import { ErrorBox, FilePick, Spinner, Thumb, useBlobUrl, usePaste } from './ui.jsx';
+import { ErrorBox, FilePick, PhotoDrop, Spinner, Thumb, useBlobUrl, usePaste } from './ui.jsx';
 
 export default function Review() {
   const items = useLiveQuery(() => db.items.toArray(), []) || [];
@@ -45,15 +45,14 @@ export default function Review() {
       <div className="page-head">
         <div>
           <h2 className="title">コーデ相談</h2>
-          <p className="muted">今日のコーデを見せて相談</p>
+          <p className="muted">手持ちの服で、どこを替えると良くなるか</p>
         </div>
       </div>
       <div className="panel">
-        <div className="row">
-          <FilePick label="鏡の前で撮る" capture="user" onFiles={(f) => pick(f[0])} className="btn" />
-          <FilePick label="写真を選ぶ" onFiles={(f) => pick(f[0])} className="btn" />
-        </div>
-        {url && <img src={url} alt="コーデ写真" className="shop-img" />}
+        <PhotoDrop url={url} alt="コーデ写真" onFile={pick} hint="いま着ている服を、全身で。">
+          <FilePick label="鏡の前で撮る" capture="user" onFiles={(f) => pick(f[0])} className={`btn ${url ? 'btn-small' : 'btn-primary'}`} />
+          <FilePick label="写真を選ぶ" onFiles={(f) => pick(f[0])} className={`btn ${url ? 'btn-small' : ''}`} />
+        </PhotoDrop>
         <label className="field">
           <span>相談したいこと（任意）</span>
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="例: 靴これで合ってる？ / もう少し大人っぽくしたい" />

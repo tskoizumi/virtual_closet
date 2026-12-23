@@ -92,3 +92,24 @@ export function historyLines(outfits, byId, limit = 15) {
       return `- ${new Date(o.createdAt).toLocaleDateString('ja-JP')} ${mark}: ${names}${note}`;
     });
 }
+
+// 30日以上着ていない服。登録したばかりの服は「眠っている」とは言わない
+export const SLEEP_DAYS = 30;
+export function idleDays(item, now = Date.now()) {
+  return Math.floor((now - (item.lastWornAt || item.createdAt || now)) / 86400000);
+}
+export function sleepingPick(items, { weather, occasion }) {
+  const { candidates } = buildCandidates(items, { weather, occasion });
+  return candidates
+    .filter((i) => ['tops', 'outer', 'bottoms', 'shoes'].includes(i.category) && idleDays(i) >= SLEEP_DAYS)
+    .sort((a, b) => idleDays(b) - idleDays(a))[0] || null;
+}
+
+// 天気から決まる服の方針（buildCandidates と同じ基準で言う）
+export function weatherAdvice(w) {
+  const [lo] = warmthWindow(w.tempMax, w.tempMin);
+  const a = [w.tempMax >= 20 ? '日中は上着なしでいける' : lo >= 3 ? '厚手のアウターの日' : 'アウターがいる日'];
+  if (w.tempMax - w.tempMin >= 10) a.push(`朝晩は${Math.round(w.tempMax - w.tempMin)}度下がる`);
+  if (w.precipProb >= 50) a.push('傘を持つ');
+  return a.join('。') + '。';
+}

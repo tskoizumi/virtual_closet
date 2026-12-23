@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, markWorn } from '../lib/db.js';
-import { CATEGORY_LABEL } from '../lib/rules.js';
+import { CATEGORY_LABEL, SLEEP_DAYS, idleDays } from '../lib/rules.js';
 import { Chips, Modal, Thumb } from './ui.jsx';
 import ItemEditor from './ItemEditor.jsx';
 import ItemPage from './ItemPage.jsx';
@@ -27,8 +27,7 @@ const SEASONS = [
   { value: 'autumn', label: '秋' },
   { value: 'winter', label: '冬' },
 ];
-const SLEEP_MS = 30 * 86400000;
-const isSleeping = (i) => !i.isFixed && (!i.lastWornAt || Date.now() - i.lastWornAt > SLEEP_MS);
+const isSleeping = (i) => !i.isFixed && idleDays(i) >= SLEEP_DAYS;
 const ja = (a, b) => String(a || '').localeCompare(String(b || ''), 'ja');
 
 function daysAgo(t) {
@@ -99,10 +98,7 @@ export default function Closet({ addFiles, onAddHandled }) {
       <div className="page-head">
         <div>
           <h2 className="title">クローゼット</h2>
-          <p className="muted">
-            {items.length}点
-            {items.length > 0 && ` ・ 30日以上着てない服 ${sleeping}点`}
-          </p>
+          <p className="muted">{items.length}点{sleeping > 0 && `、うち${sleeping}点が${SLEEP_DAYS}日以上眠っています`}</p>
         </div>
         <div className="row wrap head-actions">
           <button className="btn" onClick={() => setDetecting(true)}>コーデ写真から</button>
@@ -170,7 +166,7 @@ export default function Closet({ addFiles, onAddHandled }) {
               </select>
               <label className={`toggle-chip ${sleepOnly ? 'is-active' : ''}`}>
                 <input type="checkbox" checked={sleepOnly} onChange={(e) => setSleepOnly(e.target.checked)} />
-                眠っている服だけ
+                眠っている服{sleeping > 0 ? ` ${sleeping}` : ''}
               </label>
             </div>
             {filtered && (
@@ -188,11 +184,11 @@ export default function Closet({ addFiles, onAddHandled }) {
           )}
           <div className="grid">
             {list.map((it, i) => (
-              <div key={it.id} className="grid-cell" style={{ '--d': `${Math.min(i, 12) * 55}ms` }} onClick={() => setViewingId(it.id)}>
+              <div key={it.id} className="grid-cell" style={{ '--d': `${Math.min(i, 6) * 30}ms` }} onClick={() => setViewingId(it.id)}>
                 <Thumb item={it} hover onClick={() => setViewingId(it.id)} badge={it.unchecked ? 'NEW' : it.isFixed ? '固定' : null} />
-                {it.brand && <div className="cell-brand">{it.brand}{it.brandConfidence === 'guess' ? ' ?' : ''}</div>}
+                <div className={`cell-brand ${it.brand ? '' : 'is-sub'}`}>{it.brand ? `${it.brand}${it.brandConfidence === 'guess' ? ' ?' : ''}` : it.subcategory || CATEGORY_LABEL[it.category]}</div>
                 <div className="cell-name">{it.name}</div>
-                <div className="cell-meta">{daysAgo(it.lastWornAt)} ・ {it.wearCount || 0}回</div>
+                <div className={`cell-meta ${isSleeping(it) ? 'is-sleeping' : ''}`}>{it.lastWornAt ? `${daysAgo(it.lastWornAt)}に着た・${it.wearCount || 0}回` : 'まだ着ていない'}</div>
               </div>
             ))}
           </div>

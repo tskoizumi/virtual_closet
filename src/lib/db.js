@@ -90,11 +90,36 @@ export async function getProfile() {
 }
 
 export async function markWorn(itemIds, when = Date.now()) {
+  const prev = {};
   await db.transaction('rw', db.items, async () => {
     for (const id of itemIds) {
       const it = await db.items.get(id);
-      if (it) await db.items.update(id, { wearCount: (it.wearCount || 0) + 1, lastWornAt: when });
+      if (!it) continue;
+      prev[id] = it.lastWornAt || null;
+      await db.items.update(id, { wearCount: (it.wearCount || 0) + 1, lastWornAt: when });
     }
+  });
+  return prev; // 取り消すときに戻す、前の最終着用日
+}
+
+export async function wearOutfit(outfit) {
+  const when = Date.now();
+  await db.transaction('rw', db.items, db.outfits, async () => {
+    const wornPrev = await markWorn([...outfit.itemIds, ...(outfit.fixedIds || [])], when);
+    await db.outfits.update(outfit.id, { worn: true, wornAt: when, wornPrev });
+  });
+}
+// 「これ着る」の取り消し。そのあと別の記録で着た日が進んでいる服は、回数だけ戻す
+export async function unwearOutfit(outfit) {
+  await db.transaction('rw', db.items, db.outfits, async () => {
+    for (const [id, before] of Object.entries(outfit.wornPrev || {})) {
+      const it = await db.items.get(id);
+      if (!it) continue;
+      const mods = { wearCount: Math.max(0, (it.wearCount || 0) - 1) };
+      if (it.lastWornAt === outfit.wornAt) mods.lastWornAt = before;
+      await db.items.update(id, mods);
+    }
+    await db.outfits.update(outfit.id, { worn: false, wornAt: null, wornPrev: null });
   });
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { IconClose } from './icons.jsx';
 
 export function useBlobUrl(blob) {
@@ -18,7 +18,7 @@ export function Thumb({ item, size = 'md', onClick, selected, badge, hover = fal
   const altUrl = useBlobUrl(alt);
   return (
     <button type="button" className={`thumb thumb-${size} ${selected ? 'is-selected' : ''} ${altUrl ? 'has-alt' : ''}`} onClick={onClick} disabled={!onClick}>
-      {url ? <img className="thumb-main" src={url} alt={item?.name || ''} loading="lazy" /> : <span className="thumb-missing">削除済み</span>}
+      {url ? <img className="thumb-main" src={url} alt={item?.name || ''} loading="lazy" /> : !item && <span className="thumb-missing">削除済み</span>}
       {altUrl && <img className="thumb-alt" src={altUrl} alt="" loading="lazy" aria-hidden="true" />}
       {badge && <span className="thumb-badge">{badge}</span>}
     </button>
@@ -30,9 +30,29 @@ export function BlobImg({ blob, alt = '', className }) {
   return url ? <img src={url} alt={alt} className={className} /> : null;
 }
 
+const FOCUSABLE = 'button:not(:disabled), input:not([hidden]):not(:disabled), select, textarea, a[href], summary';
+
 export function Modal({ title, onClose, children, wide, variant }) {
+  const box = useRef(null);
+  // 開いたら中へ、閉じたら元の場所へフォーカスを戻す（キーボードと読み上げで迷子にならないように）
   useEffect(() => {
-    const h = (e) => e.key === 'Escape' && onClose?.();
+    const from = document.activeElement;
+    box.current?.focus();
+    return () => from?.focus?.();
+  }, []);
+  useEffect(() => {
+    const h = (e) => {
+      // 重ねて開いたときは、一番上の窓だけが反応する
+      const all = document.querySelectorAll('.modal');
+      if (all[all.length - 1] !== box.current) return;
+      if (e.key === 'Escape') return onClose?.();
+      if (e.key !== 'Tab') return;
+      const f = [...box.current.querySelectorAll(FOCUSABLE)].filter((x) => x.offsetParent);
+      if (!f.length) return;
+      const first = f[0], last = f[f.length - 1], at = document.activeElement;
+      if (e.shiftKey && (at === first || at === box.current)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener('keydown', h);
     document.body.classList.add('no-scroll');
     return () => {
@@ -42,7 +62,7 @@ export function Modal({ title, onClose, children, wide, variant }) {
   }, [onClose]);
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className={`modal ${wide ? 'modal-wide' : ''} ${variant ? `modal-${variant}` : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`modal ${wide ? 'modal-wide' : ''} ${variant ? `modal-${variant}` : ''}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <h3>{title}</h3>
           <button className="icon-btn" onClick={onClose} aria-label="閉じる"><IconClose /></button>
@@ -55,7 +75,7 @@ export function Modal({ title, onClose, children, wide, variant }) {
 
 export function Spinner({ label }) {
   return (
-    <div className="spinner-row">
+    <div className="spinner-row" role="status">
       <span className="spinner" />
       {label && <span>{label}</span>}
     </div>
@@ -65,7 +85,7 @@ export function Spinner({ label }) {
 export function ErrorBox({ error, onRetry }) {
   if (!error) return null;
   return (
-    <div className="error-box">
+    <div className="error-box" role="alert">
       <strong>エラー</strong>
       <p>{String(error.message || error)}</p>
       {onRetry && <button className="btn btn-small" onClick={onRetry}>もう一度</button>}
@@ -84,6 +104,7 @@ export function Chips({ options, value, onChange, multi }) {
           <button
             type="button"
             key={key}
+            aria-pressed={active}
             className={`chip ${active ? 'is-active' : ''}`}
             onClick={() => {
               if (multi) onChange(active ? value.filter((v) => v !== key) : [...value, key]);
@@ -115,6 +136,27 @@ export function FilePick({ label, onFiles, multiple, capture, className = 'btn' 
         }}
       />
     </label>
+  );
+}
+
+// 写真を渡す場所。写真を選ぶ前は大きな受け皿、選んだ後はその写真が主役になる
+export function PhotoDrop({ url, alt, hint, onFile, children }) {
+  const [over, setOver] = useState(false);
+  return (
+    <div
+      className={`drop ${url ? 'has-photo' : ''} ${over ? 'is-over' : ''}`}
+      onDragOver={(e) => { e.preventDefault(); setOver(true); }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setOver(false);
+        const f = [...e.dataTransfer.files].find((x) => x.type.startsWith('image/'));
+        if (f) onFile(f);
+      }}
+    >
+      {url ? <img src={url} alt={alt} /> : <p>{hint}</p>}
+      <div className="drop-actions">{children}</div>
+    </div>
   );
 }
 

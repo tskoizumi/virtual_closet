@@ -35,13 +35,19 @@ export default function Auth({ onDone, inline }) {
     <div className={inline ? 'auth auth-inline' : 'auth'}>
       {!inline && (
         <div className="auth-hero">
-          <span className="brand">NANIKIRU</span>
-          <p className="muted">クローゼットを、毎朝の味方に。</p>
+          <span className="auth-brand">NANIKIRU</span>
+          <h1>今日、何着る？<br />持ってる服だけで答える。</h1>
+          <p>服の写真を入れておくと、今日の気温と行き先に合わせて、手持ちから3通り組みます。しばらく着ていない服も思い出させます。</p>
+          <button type="button" className="btn btn-primary auth-guest" onClick={() => { setGuest(true); onDone?.(); }}>
+            登録せずに使ってみる
+          </button>
+          <p className="muted small">写真はこの端末の中だけに保存。あとからログインすれば、ほかの端末にも移せます。</p>
         </div>
       )}
-      <div className="auth-tabs" role="tablist">
-        <button type="button" className={signin ? 'is-active' : ''} onClick={() => setMode('login')}>ログイン</button>
-        <button type="button" className={!signin ? 'is-active' : ''} onClick={() => setMode('signup')}>新規登録</button>
+      <div className="auth-box">
+      <div className="auth-tabs">
+        <button type="button" aria-pressed={signin} className={signin ? 'is-active' : ''} onClick={() => setMode('login')}>ログイン</button>
+        <button type="button" aria-pressed={!signin} className={!signin ? 'is-active' : ''} onClick={() => setMode('signup')}>新規登録</button>
       </div>
       <form onSubmit={submit} className="auth-form">
         {!signin && (
@@ -73,11 +79,7 @@ export default function Auth({ onDone, inline }) {
         <ErrorBox error={err} />
         {!signin && <p className="muted small">パスワードを忘れると、クローゼットを取り出せなくなります（サーバーにも復元手段がありません）。</p>}
       </form>
-      {!inline && (
-        <button type="button" className="btn btn-ghost auth-guest" onClick={() => { setGuest(true); onDone?.(); }}>
-          ログインせずに使う（この端末だけに保存）
-        </button>
-      )}
+      </div>
     </div>
   );
 }
